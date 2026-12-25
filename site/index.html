@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mr and Mrs Melbourne</title>
+  <meta name="description" content="Every Mr, Mrs and Miss business in Greater Melbourne, glowing.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2711%27 cy=%2716%27 r=%279%27 fill=%27%233fa9ff%27/%3E%3Ccircle cx=%2721%27 cy=%2716%27 r=%279%27 fill=%27%23ff4fa3%27 fill-opacity=%27.8%27/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+  <link href="style.css" rel="stylesheet">
+</head>
+<body>
+  <div id="map"></div>
+  <section id="search">
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="suburb-input" type="search" placeholder="Loading suburbs…" autocomplete="off" spellcheck="false" disabled
+             aria-label="Search a suburb" aria-controls="suburb-list">
+      <button id="suburb-clear" type="button" aria-label="Clear" hidden>×</button>
+    </div>
+    <ul id="suburb-list" role="listbox" hidden></ul>
+    <div id="suburb-card" hidden></div>
+  </section>
+  <aside id="dist" hidden></aside>
+  <section id="panel">
+    <h1>Mr <span class="amp">and</span> Mrs<br>Melbourne</h1>
+    <p id="counts" class="counts">Loading stores…</p>
+    <ul class="legend">
+      <li><i class="dot mr"></i>Mr / Mister</li>
+      <li><i class="dot mrs"></i>Mrs / Miss / Ms</li>
+      <li><i class="dot both"></i>Both</li>
+    </ul>
+    <p class="credit">Data: Google Places · © OpenStreetMap contributors (ODbL) · Suburbs: Vicmap/PSMA localities · Basemap © CARTO</p>
+  </section>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="glow.js"></script>
+  <script src="search.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
