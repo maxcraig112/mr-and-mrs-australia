@@ -12,7 +12,7 @@ const map = new maplibregl.Map({
   maxPitch: 0,
   dragRotate: false,
   maxBounds: [[139.0, -40.5], [152.0, -32.8]],   // all of Victoria
-  attributionControl: { compact: true },
+  attributionControl: { compact: false },
 });
 map.touchZoomRotate.disableRotation();
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
@@ -295,6 +295,19 @@ function showDistribution(stores, place) {
   el.hidden = false;
 }
 
+// Phone drawer: the tab on the left edge of the filter box opens and closes it.
+const distTab = document.getElementById('dist-tab');
+function setDrawer(open) {
+  if (open) {   // drop the box down just below the Filter button (and the suburb card, if one is open)
+    const r = distTab.getBoundingClientRect();
+    document.documentElement.style.setProperty('--dist-top', `${Math.round(r.bottom + 8)}px`);
+  }
+  document.body.classList.toggle('dist-open', open);
+  distTab.setAttribute('aria-expanded', String(open));
+}
+distTab.addEventListener('click', () => setDrawer(!document.body.classList.contains('dist-open')));
+window.addEventListener('filterchange', () => distTab.classList.toggle('has-filter', activeFilters.size > 0));
+
 document.addEventListener('click', e => {
   if (e.target.closest('#dist .c-toggle') && lastDistribution) {
     showAllCuisines = !showAllCuisines;
@@ -375,6 +388,7 @@ map.on('load', async () => {
   initSuburbSearch(map, stores);
 
   const popup = new maplibregl.Popup({ offset: 10, maxWidth: '280px' });
+  map.on('click', () => setDrawer(false));   // tapping the map closes the phone filter drop-down
   map.on('click', ['stores', 'store-halo'], e => {
     const p = e.features[0].properties;
     popup.setLngLat(e.features[0].geometry.coordinates).setHTML(popupHtml(p)).addTo(map);

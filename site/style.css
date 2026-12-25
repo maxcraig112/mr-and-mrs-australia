@@ -13,7 +13,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 
 /* Title panel (bottom-left) */
 #panel {
-  position: fixed; left: clamp(16px, 4vw, 48px); bottom: clamp(16px, 5vh, 56px);
+  position: fixed; left: clamp(16px, 4vw, 48px); bottom: clamp(34px, 5vh, 56px);
   max-width: min(520px, calc(100vw - 32px));
   pointer-events: none;
   text-shadow: 0 2px 24px rgba(0,0,0,.85);
@@ -33,6 +33,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .dot.mrs { background: var(--mrs); box-shadow: 0 0 8px var(--mrs); }
 .dot.both { background: var(--both); box-shadow: 0 0 8px var(--both); }
 .credit { margin: 0; font-size: 11px; color: var(--muted); font-weight: 500; }
+/* "by Max": bottom-left, on the same line as the map attribution (bottom-right) */
+#byline { position: fixed; left: clamp(16px, 4vw, 48px); bottom: 5px; z-index: 2; color: #fff; font: 700 13px/1.4 Inter, system-ui, sans-serif;
+  text-decoration: none; padding: 2px 8px; margin-left: -8px; border-radius: 6px; background: rgba(20,22,28,.6);
+  text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+#byline:hover { background: rgba(40,43,52,.9); text-decoration: underline; }
+.byline { pointer-events: auto; color: #d6d8de; font-weight: 700; text-decoration: none; border-bottom: 1px solid #4a4e5a; }
+.byline:hover { color: #fff; border-color: #fff; }
 
 /* Popup */
 .maplibregl-popup-content {
@@ -142,4 +149,26 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .c-toggle:hover { text-decoration: underline; }
 
 @media (max-width: 760px) { #dist { top: auto; bottom: 16px; right: 16px; width: 280px; max-height: 45vh; } }
-@media (max-width: 560px) { #dist { display: none; } }
+/* Phone: a Filter button under the suburb search opens the filter box as a drop-down. */
+#dist-tab { display: none; }
+@media (max-width: 560px) {
+  #search { width: auto; left: 12px; right: 12px; top: 12px; }
+  #dist-tab { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 12px;
+    background: rgba(20,22,28,.94); border: 1px solid #262932; border-radius: 10px; color: #d6d8de;
+    font: 700 13px Inter, system-ui, sans-serif; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #dist-tab svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  #dist-tab .chev { width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translate(-2px, -2px); transition: transform .2s; margin-left: 2px; }
+  body.dist-open #dist-tab .chev { transform: rotate(-135deg) translate(-1px, -1px); }
+  #dist-tab.has-filter { color: #ffb54a; border-color: #5a4524; }
+  #dist { top: var(--dist-top, 112px); bottom: auto; left: 12px; right: 12px; width: auto;
+    max-height: calc(100vh - var(--dist-top, 112px) - 12px); border-radius: 12px; z-index: 4;
+    opacity: 0; visibility: hidden; transform: translateY(-6px);
+    transition: opacity .2s ease, transform .2s ease, visibility 0s linear .2s; }
+  body.dist-open #dist { opacity: 1; visibility: visible; transform: none; transition: opacity .2s ease, transform .2s ease;
+    box-shadow: 0 12px 30px rgba(0,0,0,.55); }
+  #panel h1 { font-size: 36px; }
+  #panel { bottom: 34px; left: 14px; }   /* leave room for the bottom line */
+  #byline { left: 14px; }
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; }   /* no zoom buttons: pinch to zoom */
+}
