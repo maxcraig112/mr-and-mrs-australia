@@ -10,7 +10,10 @@ EXCLUDED_TYPES = {
     "park", "church", "place_of_worship", "parking", "transit_station", "bus_station", "train_station",
     "sublocality", "neighborhood", "postal_code", "street_address", "premise", "cemetery",
 }
-MERGE_METRES = 150
+MERGE_METRES = 150          # same name: one place even if the two pins are this far apart
+FUZZY_METRES = 75           # similar name (e.g. "Mr Squeeze" vs "Mr Squeeze South Yarra")
+_TITLE_RE = re.compile(r"(?<![a-z])(mister|missus|mrs|miss|mr|ms)(?![a-z])\.?")
+_TITLE_WORDS = {"mr", "mrs", "ms", "miss", "mister", "missus"}
 INTERSTATE = re.compile(r"\b(NSW|ACT|SA|TAS|QLD|NT|WA)\s+\d{4}\b")
 
 FOOD_TYPES = {
@@ -61,6 +64,32 @@ def _norm(name):
     return "".join(ch for ch in name.lower() if ch.isalnum())
 
 
+def _words(name):
+    return re.findall(r"[a-z0-9]+", name.lower().replace("'", "").replace("\u2019", ""))
+
+
+def _core(name):
+    """(title, first word after the title, all words after it) — 'Mister' counts as 'Mr'."""
+    low = name.lower().replace("'", "").replace("\u2019", "")
+    m = _TITLE_RE.search(low)
+    if not m:
+        return None
+    title = {"mister": "mr", "missus": "mrs"}.get(m.group(1), m.group(1))
+    rest = [w for w in _words(low[m.end():]) if w not in _TITLE_WORDS]
+    return (title, rest[0] if rest else "", set(rest))
+
+
+def similar_names(a, b):
+    """Same business under two spellings: same title, and the same first word after it, or one
+    name's words all appear in the other ('Mr Macedon' / 'Mr. Cafe Macedon')."""
+    if _norm(a) == _norm(b):
+        return True
+    ca, cb = _core(a), _core(b)
+    if not ca or not cb or ca[0] != cb[0] or not ca[2] or not cb[2]:
+        return False
+    return ca[1] == cb[1] or ca[2] <= cb[2] or cb[2] <= ca[2]
+
+
 def parse_place(p):
     """Google place JSON -> store record, or None if it isn't an open Mr/Mrs business."""
     name = (p.get("displayName") or {}).get("text", "").strip()
@@ -104,13 +133,22 @@ def page_needs_more(places, has_next, tail=5):
 
 
 def merge_stores(osm, google):
-    """Combine OSM and Google records; same name within MERGE_METRES -> keep Google, carry the OSM link."""
+    """Combine OSM and Google records. Same name within MERGE_METRES, or a similar name within
+    FUZZY_METRES, is one place: keep the Google record, carry the OSM link, and use the OSM name
+    (Google names are often padded with suburbs or keywords, e.g. "Mr Squeeze South Yarra")."""
     out = list(google)
     seen = {}
     for g in out:
         seen.setdefault(_norm(g["name"]), []).append(g)
     for o in osm:
         twin = next((g for g in seen.get(_norm(o["name"]), []) if _metres(g, o) < MERGE_METRES), None)
+        if not twin:
+            near = [g for g in out if g.get("source") == "google" and not g["osm_url"]
+                    and _metres(g, o) < FUZZY_METRES and similar_names(g["name"], o["name"])]
+            twin = min(near, key=lambda g: _metres(g, o), default=None)
+            if twin:
+                twin["name"] = o["name"]
+                twin["kind"] = classify(o["name"]) or twin["kind"]
         if twin:
             twin["osm_url"] = twin["osm_url"] or o.get("osm_url", "")
             if twin.get("cuisine") == OTHER and o.get("cuisine") not in (None, "", OTHER):

@@ -110,3 +110,26 @@ def test_parse_place_rejects_interstate_addresses():
     assert parse_place(place(formattedAddress="3 Main St, Mount Gambier SA 5290, Australia")) is None
     assert parse_place(place(formattedAddress="5 Hume St, Wodonga VIC 3690, Australia"))["kind"] == "mr"
     assert parse_place(place(formattedAddress="Shop 2, Mildura")) is not None   # no state given: keep
+
+
+def _osm(name, lat=-37.8601, lon=144.9801, id="node/1"):
+    return {"id": id, "name": name, "kind": "mr", "category": "cafe", "group": "food", "cuisine": "Cafe",
+            "lat": lat, "lon": lon, "address": "", "osm_url": "https://www.openstreetmap.org/" + id}
+
+
+def test_merge_matches_google_names_padded_with_suburb_or_category():
+    pairs = [("Mr Squeeze South Yarra", "Mr Squeeze"), ("Mr Crumb - Indian Restaurant in Hoppers Crossing.", "Mr Crumb"),
+             ("Mister Minh", "Mr Minh"), ("Mr. Cafe Macedon", "Mr Macedon"), ("Mr Martins", "Mr Martins Cafe"),
+             ("Mr Lee's Foods", "이선생 분식 Mr. Lee's BunSik"), ("Mr Dad Asian Supermarket", "Mr. Dad Super Market")]
+    for gname, oname in pairs:
+        out = merge_stores([_osm(oname)], [parse_place(place(name=gname))])
+        assert len(out) == 1, (gname, oname)
+        assert out[0]["source"] == "google" and out[0]["osm_url"].endswith("node/1")
+        assert out[0]["name"] == oname   # the shopfront name from OSM, not Google's SEO title
+
+
+def test_merge_keeps_different_businesses_apart():
+    # different first word after the title
+    assert len(merge_stores([_osm("Mr Panda")], [parse_place(place(name="Miss Pickle 1971"))])) == 2
+    # same name but too far away for a fuzzy match
+    assert len(merge_stores([_osm("Mr Squeeze", lat=-37.8611)], [parse_place(place(name="Mr Squeeze Prahran"))])) == 2
