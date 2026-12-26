@@ -1,0 +1,28 @@
+name: Deploy site
+
+# maxcraig.me pulls this project in when it builds, so a push here starts its Deploy workflow
+# (maxcraig112/maxcraig112.github.io, .github/workflows/deploy.yml).
+#
+# Repository secret needed:
+#   SITE_DEPLOY_TOKEN  fine-grained GitHub token with Actions: Read and write on maxcraig112/maxcraig112.github.io
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**"]
+  workflow_dispatch:
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the site's Deploy workflow
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::SITE_DEPLOY_TOKEN is not set, so the site was not redeployed."
+            exit 0
+          fi
+          gh workflow run deploy.yml --repo maxcraig112/maxcraig112.github.io --ref main
+          echo "Started the maxcraig.me deploy."
