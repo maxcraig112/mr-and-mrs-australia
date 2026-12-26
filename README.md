@@ -1,5 +1,7 @@
 # Mr and Mrs Melbourne
 
+![Mr and Mrs Melbourne](site/preview.png)
+
 An interactive dark map of Greater Melbourne where every business with **Mr / Mister** (blue),
 **Mrs / Miss / Ms / Missus** (pink) or both (purple) in its name floods the map with its colour.
 Each pixel takes the colour of the nearer kind of store and fades with distance.
