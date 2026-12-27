@@ -1,4 +1,4 @@
-"""Render site/preview.png: the map with only the title and byline, for link previews.
+"""Render site/preview.png: the map with only the title, a subtitle and the byline, for link previews.
 
     python scripts/make_og_image.py
 """
@@ -12,10 +12,13 @@ from playwright.sync_api import sync_playwright
 SITE = Path(__file__).resolve().parent.parent / "site"
 OUT = SITE / "preview.png"
 
+SUBTITLE = "A Distribution of Melbourne's Honorific Stores"
+
 HIDE = """
-#search, #dist, #counts, .legend, .credit,
+#search, #dist, .legend, .credit,
 .maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-right,
 .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-top-left { display: none !important; }
+#counts { color: #a3a7b1; margin-bottom: 18px; }
 """
 
 
@@ -37,6 +40,7 @@ def main():
             page.wait_for_function("!document.getElementById('counts').textContent.includes('Loading')", timeout=60000)
             page.wait_for_function("window.glowSwapAt", timeout=60000)
             page.add_style_tag(content=HIDE)
+            page.evaluate("t => { document.getElementById('counts').textContent = t; }", SUBTITLE)
             page.wait_for_timeout(4000)
             page.screenshot(path=str(OUT))
             browser.close()
