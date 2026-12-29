@@ -1,4 +1,4 @@
-"""Fetch every Mr / Mrs business in Greater Melbourne from Google Places (New) Text Search, once,
+"""Fetch every Mr / Mrs business in Victoria and New South Wales from Google Places (New) Text Search, once,
 and save them to data/google_stores.json for the website build.
 
 Every API response is cached in data/raw/google/, and the running request count is kept in
@@ -6,7 +6,7 @@ data/raw/google/usage.json, so re-running never pays twice and the hard cap hold
 
 Usage:
     python scripts/fetch_google.py --stop-at 1000      # pause at a checkpoint
-    python scripts/fetch_google.py                     # continue (hard cap: 3000 requests total)
+    python scripts/fetch_google.py                     # continue (hard cap: 5000 requests total)
 Then: python scripts/fetch_stores.py --input data/raw/overpass.json  (merges Google + OSM into the site)
 """
 import argparse
@@ -25,7 +25,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CACHE = ROOT / "data" / "raw" / "google"
 USAGE = CACHE / "usage.json"
 OUT = ROOT / "data" / "google_stores.json"
-HARD_CAP = 3000
+HARD_CAP = 5000
 URL = "https://places.googleapis.com/v1/places:searchText"
 FIELDS = ",".join([
     "places.id", "places.displayName", "places.location", "places.formattedAddress", "places.primaryType",
@@ -42,6 +42,13 @@ REGION = (-38.775, 143.4625, -36.575, 146.5875)   # south, west, north, east of 
 # Rest of Victoria: coarser cells (2x2 of the grid above), only where Victorian localities exist.
 STATE = (-39.25, 140.9, -33.9, 150.1)
 LOCALITIES = ROOT / "data" / "raw" / "suburbs_vic" / "suburb-10-vic.geojson"
+# New South Wales, on the same grid (so cells along the border are shared with Victoria's, and cached).
+# Greater Sydney, from Kiama to Port Stephens and out to the Blue Mountains, gets the fine grid, in
+# whole grid rows / columns counted from BBOX's south-west corner (even, so coarse cells line up).
+SYDNEY_ROWS, SYDNEY_COLS = (12, 22), (16, 26)
+SYDNEY = (-33.87, 151.21)
+NSW_STATE = (-37.6, 140.9, -28.1, 159.2)   # includes Lord Howe Island
+NSW_LOCALITIES = ROOT / "data" / "raw" / "suburbs_nsw" / "suburb-10-nsw.geojson"
 MIN_CELL_DEG = 0.012                       # ~1.3 km: never split finer than this
 MAX_PAGES = 3                              # Google returns at most 60 results (3 x 20) per search
 
@@ -92,27 +99,47 @@ class Client:
         return data
 
 
-def initial_cells():
-    """Grid cells over Greater Melbourne plus the regional ring, nearest to the CBD first.
-    Cells are computed from the original grid origin so the Melbourne cells match the cache."""
+def _cell(i, j, size=1):
+    """Grid cell (south, west, north, east) at row i, column j of a grid `size` times as coarse."""
     s, w, n, e = BBOX
-    dy, dx = (n - s) / GRID, (e - w) / GRID
-    cells = []
-    for i in range(-RING["south"], GRID + RING["north"]):
-        for j in range(-RING["west"], GRID + RING["east"]):
-            cells.append((round(s + i * dy, 6), round(w + j * dx, 6),
-                          round(s + (i + 1) * dy, 6), round(w + (j + 1) * dx, 6)))
-
-    def dist(c):
-        return (((c[0] + c[2]) / 2 - CENTRE[0]) ** 2 + ((c[1] + c[3]) / 2 - CENTRE[1]) ** 2) ** 0.5
-    return sorted(cells, key=dist) + sorted(state_cells(), key=dist)
+    dy, dx = size * (n - s) / GRID, size * (e - w) / GRID
+    return (round(s + i * dy, 6), round(w + j * dx, 6), round(s + (i + 1) * dy, 6), round(w + (j + 1) * dx, 6))
 
 
-def _locality_centres():
-    if not LOCALITIES.exists():
+def _dist(c, centre):
+    return (((c[0] + c[2]) / 2 - centre[0]) ** 2 + ((c[1] + c[3]) / 2 - centre[1]) ** 2) ** 0.5
+
+
+def _has_locality(c, centres):
+    return any(c[0] <= la < c[2] and c[1] <= lo < c[3] for la, lo in centres)
+
+
+def _inside(c, area):
+    return c[0] >= area[0] and c[1] >= area[1] and c[2] <= area[2] and c[3] <= area[3]
+
+
+def initial_cells():
+    """Victoria first (Greater Melbourne plus the regional ring, nearest to the CBD first, then the
+    rest of the state), then New South Wales (Greater Sydney, then the rest). Cells are computed from
+    the original grid origin so cells already searched match the cache."""
+    vic = [_cell(i, j) for i in range(-RING["south"], GRID + RING["north"])
+           for j in range(-RING["west"], GRID + RING["east"])]
+    nsw_centres = _locality_centres(NSW_LOCALITIES)
+    sydney = [c for c in (_cell(i, j) for i in range(*SYDNEY_ROWS) for j in range(*SYDNEY_COLS))
+              if _has_locality(c, nsw_centres)]
+    sydney_area = _cell(SYDNEY_ROWS[0], SYDNEY_COLS[0])[:2] + _cell(SYDNEY_ROWS[1] - 1, SYDNEY_COLS[1] - 1)[2:]
+    cells = (sorted(vic, key=lambda c: _dist(c, CENTRE))
+             + sorted(state_cells(), key=lambda c: _dist(c, CENTRE))
+             + sorted(sydney, key=lambda c: _dist(c, SYDNEY))
+             + sorted(state_cells(NSW_STATE, nsw_centres, sydney_area), key=lambda c: _dist(c, SYDNEY)))
+    return list(dict.fromkeys(cells))   # border cells shared by both states are searched once
+
+
+def _locality_centres(path=LOCALITIES):
+    if not path.exists():
         return []
     out = []
-    for f in json.loads(LOCALITIES.read_text(encoding="utf-8"))["features"]:
+    for f in json.loads(path.read_text(encoding="utf-8"))["features"]:
         g = f.get("geometry") or {}
         rings = [g["coordinates"][0]] if g.get("type") == "Polygon" else [p[0] for p in g.get("coordinates", [])]
         pts = [pt for r in rings for pt in r]
@@ -122,20 +149,19 @@ def _locality_centres():
     return out
 
 
-def state_cells():
-    """Coarse cells over the rest of Victoria that contain at least one locality and are not
-    already inside REGION (which the fine grid covers)."""
+def state_cells(state=STATE, centres=None, fine_area=REGION):
+    """Coarse cells (2x2 of the grid) over a state that contain at least one of its localities and
+    are not already inside fine_area (which the fine grid covers)."""
     s, w, n, e = BBOX
     dy, dx = 2 * (n - s) / GRID, 2 * (e - w) / GRID
-    centres = _locality_centres()
+    centres = _locality_centres() if centres is None else centres
     cells = []
-    i = int((STATE[0] - s) // dy)
-    while s + i * dy < STATE[2]:
-        j = int((STATE[1] - w) // dx)
-        while w + j * dx < STATE[3]:
-            c = (round(s + i * dy, 6), round(w + j * dx, 6), round(s + (i + 1) * dy, 6), round(w + (j + 1) * dx, 6))
-            inside_region = c[0] >= REGION[0] and c[1] >= REGION[1] and c[2] <= REGION[2] and c[3] <= REGION[3]
-            if not inside_region and any(c[0] <= la < c[2] and c[1] <= lo < c[3] for la, lo in centres):
+    i = int((state[0] - s) // dy)
+    while s + i * dy < state[2]:
+        j = int((state[1] - w) // dx)
+        while w + j * dx < state[3]:
+            c = _cell(i, j, size=2)
+            if not _inside(c, fine_area) and _has_locality(c, centres):
                 cells.append(c)
             j += 1
         i += 1

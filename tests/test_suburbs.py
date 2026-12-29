@@ -75,3 +75,29 @@ def test_from_geojson_filters_merges_and_names():
     assert f["properties"]["name"] == "St Kilda"
     assert len(f["geometry"]["coordinates"]) == 2
     assert f["properties"]["bbox"] == [0, 0, 6, 6]
+
+
+def test_from_geojson_tags_state_from_property_prefix():
+    a = [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]
+    nsw = {"type": "Feature", "properties": {"nsw_loca_2": "RICHMOND"},
+           "geometry": {"type": "Polygon", "coordinates": [[list(p) for p in a]]}}
+    [f] = from_geojson([nsw])
+    assert f["properties"]["name"] == "Richmond" and f["properties"]["state"] == "NSW"
+    [v] = from_geojson([gj("RICHMOND", a)])
+    assert v["properties"]["state"] == "VIC"
+
+
+def test_assign_suburbs_sets_state_and_keeps_existing_when_outside():
+    a = [(0, 0), (2, 0), (2, 2), (0, 2), (0, 0)]
+    feats = from_geojson([gj("FITZROY", a)])
+    stores = [{"lon": 1, "lat": 1}, {"lon": 9, "lat": 9, "state": "NSW"}, {"lon": 9, "lat": 9}]
+    assign_suburbs(stores, feats)
+    assert [(s["suburb"], s["state"]) for s in stores] == [("Fitzroy", "VIC"), ("", "NSW"), ("", "")]
+
+
+def test_assign_suburbs_falls_back_to_a_suburb_just_outside():
+    a = [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]
+    feats = from_geojson([gj("PORT MELBOURNE", a)])
+    stores = [{"lon": 1.003, "lat": 0.5}, {"lon": 1.2, "lat": 0.5}]
+    assign_suburbs(stores, feats)
+    assert [s["suburb"] for s in stores] == ["Port Melbourne", ""]

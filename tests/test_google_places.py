@@ -17,7 +17,7 @@ def test_parse_place_shapes_record():
     assert r == {"id": "google/abc", "name": "Mr Wolf", "kind": "mr", "category": "restaurant", "group": "food",
                  "cuisine": "Other restaurant", "lat": -37.86, "lon": 144.98, "address": "9 Inkerman St, St Kilda VIC 3182",
                  "osm_url": "", "place_id": "abc", "google_url": "https://maps.google.com/?cid=1",
-                 "source": "google"}
+                 "source": "google", "state": "VIC"}
 
 
 def test_parse_place_rejects_non_matches_closed_and_non_business():
@@ -105,11 +105,16 @@ def test_store_has_no_cuisine():
     assert parse_place(place(name="Mr Simple", ptype="clothing_store"))["cuisine"] == ""
 
 
-def test_parse_place_rejects_interstate_addresses():
-    assert parse_place(place(formattedAddress="1 Dean St, Albury NSW 2640, Australia")) is None
+def test_parse_place_keeps_vic_and_nsw_and_tags_the_state():
+    assert parse_place(place(formattedAddress="1 Dean St, Albury NSW 2640, Australia"))["state"] == "NSW"
+    assert parse_place(place(formattedAddress="5 Hume St, Wodonga VIC 3690, Australia"))["state"] == "VIC"
+    assert parse_place(place(formattedAddress="Shop 2, Mildura"))["state"] == ""   # no state given: keep
+
+
+def test_parse_place_rejects_other_states():
     assert parse_place(place(formattedAddress="3 Main St, Mount Gambier SA 5290, Australia")) is None
-    assert parse_place(place(formattedAddress="5 Hume St, Wodonga VIC 3690, Australia"))["kind"] == "mr"
-    assert parse_place(place(formattedAddress="Shop 2, Mildura")) is not None   # no state given: keep
+    assert parse_place(place(formattedAddress="9 Bunda St, Canberra ACT 2601, Australia")) is None
+    assert parse_place(place(formattedAddress="2 Griffith St, Coolangatta QLD 4225, Australia")) is None
 
 
 def _osm(name, lat=-37.8601, lon=144.9801, id="node/1"):

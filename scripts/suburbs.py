@@ -1,6 +1,6 @@
 """Turn OSM suburb boundary relations into simplified GeoJSON and tag stores with their suburb."""
 
-SIMPLIFY_DEGREES = 0.0003    # ~30 m: crisp enough at street zoom, keeps the file small
+SIMPLIFY_DEGREES = 0.0005    # ~50 m: crisp enough at street zoom, keeps the files small
 ROUND = 4                    # decimal places in output (~10 m)
 
 
@@ -90,7 +90,7 @@ def _feature(name, polys):
     xs0 = [x for p in polys for x, _ in p[0]]
     ys0 = [y for p in polys for _, y in p[0]]
     diag = ((max(xs0) - min(xs0)) ** 2 + (max(ys0) - min(ys0)) ** 2) ** 0.5
-    tol = max(SIMPLIFY_DEGREES, diag * 0.003)
+    tol = max(SIMPLIFY_DEGREES, diag * 0.004)
     polys = [[[[round(x, ROUND), round(y, ROUND)] for x, y in simplify(r, tol)] for r in p] for p in polys]
     xs = [pt[0] for p in polys for pt in p[0]]
     ys = [pt[1] for p in polys for pt in p[0]]
@@ -111,8 +111,21 @@ def nice_name(upper):
     return " ".join(words)
 
 
-def from_geojson(features, bbox, name_key="vic_loca_2"):
-    """Vicmap/PSMA locality polygons -> merged, simplified features whose centre lies in bbox (W, S, E, N)."""
+def locality_key(features):
+    """The PSMA locality-name property and its state: 'vic_loca_2' -> ('vic_loca_2', 'VIC')."""
+    for f in features:
+        for k in (f.get("properties") or {}):
+            if k.endswith("_loca_2"):
+                return k, k.split("_")[0].upper()
+    return None, ""
+
+
+def from_geojson(features, bbox=None, name_key=None, state=None):
+    """PSMA locality polygons (vic_loca_2 / nsw_loca_2 ...) -> merged, simplified features, tagged
+    with their state; with bbox (W, S, E, N), only those whose centre lies inside it."""
+    key, detected = locality_key(features)
+    name_key = name_key or key
+    state = state if state is not None else detected
     groups = {}
     for f in features:
         name = (f.get("properties") or {}).get(name_key)
@@ -124,9 +137,11 @@ def from_geojson(features, bbox, name_key="vic_loca_2"):
     feats = []
     for name, polys in groups.items():
         f = _feature(nice_name(name), polys)
+        if state:
+            f["properties"]["state"] = state
         x0, y0, x1, y1 = f["properties"]["bbox"]
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        if bbox[0] <= cx <= bbox[2] and bbox[1] <= cy <= bbox[3]:
+        if bbox is None or (bbox[0] <= cx <= bbox[2] and bbox[1] <= cy <= bbox[3]):
             feats.append(f)
     feats.sort(key=lambda f: f["properties"]["name"])
     return feats
@@ -154,9 +169,11 @@ def build_suburbs(elements):
 
 
 def assign_suburbs(stores, feats):
-    """Set store['suburb'] to the name of the containing suburb ('' if none)."""
+    """Set store['suburb'] to the name of the containing suburb ('' if none), and store['state'] to
+    that suburb's state when it has one (otherwise any state the store already had is kept)."""
     for s in stores:
         s["suburb"] = ""
+        s.setdefault("state", "")
         for f in feats:
             x0, y0, x1, y1 = f["properties"]["bbox"]
             if not (x0 <= s["lon"] <= x1 and y0 <= s["lat"] <= y1):
@@ -164,5 +181,35 @@ def assign_suburbs(stores, feats):
             polys = [[[tuple(pt) for pt in r] for r in p] for p in f["geometry"]["coordinates"]]
             if any(point_in_polygon(s["lon"], s["lat"], p) for p in polys):
                 s["suburb"] = f["properties"]["name"]
+                s["state"] = f["properties"].get("state") or s["state"]
                 break
+        if not s["suburb"]:   # just outside a simplified outline (a pier, the shoreline): nearest suburb
+            near = _nearest(s, feats)
+            if near:
+                s["suburb"] = near["properties"]["name"]
+                s["state"] = near["properties"].get("state") or s["state"]
     return stores
+
+
+NEAREST_DEGREES = 0.005   # ~500 m
+
+
+def _nearest(s, feats):
+    best, best_d = None, NEAREST_DEGREES
+    for f in feats:
+        x0, y0, x1, y1 = f["properties"]["bbox"]
+        if not (x0 - best_d <= s["lon"] <= x1 + best_d and y0 - best_d <= s["lat"] <= y1 + best_d):
+            continue
+        for p in f["geometry"]["coordinates"]:
+            for a, b in zip(p[0], p[0][1:]):
+                d = _seg_dist((s["lon"], s["lat"]), a, b)
+                if d < best_d:
+                    best, best_d = f, d
+    return best
+
+
+def _seg_dist(p, a, b):
+    (x, y), (x1, y1), (x2, y2) = p, a, b
+    dx, dy = x2 - x1, y2 - y1
+    t = 0 if dx == dy == 0 else max(0, min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)))
+    return ((x - x1 - t * dx) ** 2 + (y - y1 - t * dy) ** 2) ** 0.5

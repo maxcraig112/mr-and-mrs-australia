@@ -17,13 +17,13 @@ const GLOW = {
   fill: 0.36,                  // additive pass: overall brightness of the flood fill
   roadBoost: 4.0,              // multiply pass: deepens the land's own tint
   maxPerSide: 4096,
-  bakeSize: 4096,              // field texture resolution (~230 m per texel over Victoria)
+  bakeSize: 4096,              // field texture resolution (~350 m per texel over VIC + NSW)
   bakeRowsPerFrame: 128,       // rows baked per frame while loading
   fadeMs: 350,                 // cross-fade between old and new field after a filter change
 };
 
 // Area covered by the glow (well beyond the stores so it never shows a hard edge).
-const GLOW_EXTENT = { W: 140.0, E: 150.8, N: -33.3, S: -39.9 };   // all of Victoria + margin
+const GLOW_EXTENT = { W: 140.0, E: 154.6, N: -27.4, S: -39.9 };   // Victoria + NSW mainland + margin
 const EARTH_CIRCUMFERENCE = 40075016.686;
 
 function mercX(lon) { return (lon + 180) / 360; }

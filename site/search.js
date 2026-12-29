@@ -1,4 +1,5 @@
 // Suburb search: type a suburb, see its outline and how its Mr / Mrs stores split.
+// Suburbs are told apart by name AND state (there is a Richmond in both Victoria and NSW).
 
 function initSuburbSearch(map, stores) {
   const input = document.getElementById('suburb-input');
@@ -10,16 +11,19 @@ function initSuburbSearch(map, stores) {
 
   let selected = null;   // currently selected suburb feature
 
-  // Counts honour the active box filter (filteredStores() lives in app.js).
-  function countsFor(name) {
+  const inSuburb = (s, f) => s.suburb === f.properties.name && s.state === f.properties.state;
+  // Counts honour the active box filter and state (filteredStores() lives in app.js).
+  function countsFor(f) {
     const c = { mr: 0, mrs: 0, both: 0 };
-    for (const s of filteredStores()) if (s.suburb === name) c[s.kind]++;
+    for (const s of filteredStores()) if (inSuburb(s, f)) c[s.kind]++;
     return c;
   }
   const total = c => c.mr + c.mrs + c.both;
 
-  fetch('data/suburbs.geojson').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(fc => {
-    suburbs = fc.features;
+  // One file per state, fetched together.
+  Promise.all(['vic', 'nsw'].map(st => fetch(`data/suburbs-${st}.geojson`)
+    .then(r => r.ok ? r.json() : Promise.reject(r.status)))).then(files => {
+    suburbs = files.flatMap(fc => fc.features);
     map.addSource('suburb', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({ id: 'suburb-glow', type: 'line', source: 'suburb',
       paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-blur': 6, 'line-opacity': 0.25 } }, 'store-halo');
@@ -34,6 +38,7 @@ function initSuburbSearch(map, stores) {
     if (!q) return [];
     const starts = [], contains = [];
     for (const f of suburbs) {
+      if (activeState !== 'all' && f.properties.state !== activeState) continue;
       const n = f.properties.name.toLowerCase();
       if (n.startsWith(q)) starts.push(f); else if (n.includes(q)) contains.push(f);
     }
@@ -44,9 +49,10 @@ function initSuburbSearch(map, stores) {
     const found = matches(input.value);
     active = found.length ? 0 : -1;
     list.innerHTML = found.map((f, i) => {
-      const n = total(countsFor(f.properties.name));
+      const n = total(countsFor(f));
+      const st = activeState === 'all' ? ` <span class="st">${escapeHtml(f.properties.state)}</span>` : '';
       return `<li role="option" data-i="${i}" class="${i === 0 ? 'active' : ''}">
-        <span>${escapeHtml(f.properties.name)}</span><span class="n">${n}</span></li>`;
+        <span>${escapeHtml(f.properties.name)}${st}</span><span class="n">${n}</span></li>`;
     }).join('');
     list.hidden = !found.length;
     list._found = found;
@@ -68,18 +74,19 @@ function initSuburbSearch(map, stores) {
     map.getSource('suburb').setData(f);
     const [x0, y0, x1, y1] = f.properties.bbox;
     map.fitBounds([[x0, y0], [x1, y1]], { padding: { top: 240, bottom: 60, left: 60, right: 60 }, maxZoom: 15, duration: 900 });
-    showCard(name, countsFor(name));
-    showDistribution(stores.filter(s => s.suburb === name), name);
+    showCard(f);
+    showDistribution(stores.filter(s => inSuburb(s, f)), name);
   }
 
-  function showCard(name, c) {
+  function showCard(f) {
+    const name = f.properties.name, c = countsFor(f);
     const n = total(c);
     const pct = k => (n ? Math.round((c[k] / n) * 100) : 0);
     const pool = filteredStores().length;
     const share = pool ? ((n / pool) * 100).toFixed(1) : '0';
     const seg = k => c[k] ? `<div class="seg ${k}" style="flex:${c[k]}" title="${c[k]} ${k}">${pct(k) >= 12 ? pct(k) + '%' : ''}</div>` : '';
     card.innerHTML = `
-      <div class="sc-name">${escapeHtml(name)}</div>
+      <div class="sc-name">${escapeHtml(name)} <span class="sc-state">${escapeHtml(STATE_NAMES[f.properties.state] || '')}</span></div>
       <div class="sc-total"><b>${n}</b> ${escapeHtml(filterNoun(n))} <span class="sc-share">· ${share}% of all ${pool}</span></div>
       <div class="bar">${n ? seg('mr') + seg('mrs') + seg('both') : `<div class="seg empty">No Mr or Mrs ${escapeHtml(filterNoun(2))} here yet</div>`}</div>
       <div class="sc-legend">
@@ -90,15 +97,15 @@ function initSuburbSearch(map, stores) {
     card.hidden = false;
   }
 
-  function clear() {
+  function clear(focus = true) {
     selected = null;
     input.value = '';
     list.hidden = true;
     card.hidden = true;
     clearBtn.hidden = true;
-    showDistribution(stores);
+    showDistribution(stateStores(), stateLabel(), false);
     map.getSource('suburb')?.setData({ type: 'FeatureCollection', features: [] });
-    input.focus();
+    if (focus) input.focus();
   }
 
   input.addEventListener('input', renderList);
@@ -113,9 +120,15 @@ function initSuburbSearch(map, stores) {
     if (li) { e.preventDefault(); select(list._found[+li.dataset.i]); }
   });
   input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 100));
-  clearBtn.addEventListener('click', clear);
+  clearBtn.addEventListener('click', () => clear());
   // When the box filter changes, refresh the open suburb card.
   window.addEventListener('filterchange', () => {
-    if (selected) showCard(selected.properties.name, countsFor(selected.properties.name));
+    if (selected) showCard(selected);
+  });
+  // Picking a state drops a suburb from another state (and any suggestions on screen).
+  window.addEventListener('statechange', () => {
+    if (selected && activeState !== 'all' && selected.properties.state !== activeState) clear(false);
+    else if (selected) showDistribution(stores.filter(s => inSuburb(s, selected)), selected.properties.name);
+    if (!list.hidden) renderList();
   });
 }

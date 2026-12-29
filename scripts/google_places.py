@@ -14,7 +14,8 @@ MERGE_METRES = 150          # same name: one place even if the two pins are this
 FUZZY_METRES = 75           # similar name (e.g. "Mr Squeeze" vs "Mr Squeeze South Yarra")
 _TITLE_RE = re.compile(r"(?<![a-z])(mister|missus|mrs|miss|mr|ms)(?![a-z])\.?")
 _TITLE_WORDS = {"mr", "mrs", "ms", "miss", "mister", "missus"}
-INTERSTATE = re.compile(r"\b(NSW|ACT|SA|TAS|QLD|NT|WA)\s+\d{4}\b")
+STATE_RE = re.compile(r"\b(VIC|NSW|ACT|SA|TAS|QLD|NT|WA)\s+\d{4}\b")
+STATES = ("VIC", "NSW")          # states the map covers
 
 FOOD_TYPES = {
     "cafe", "coffee_shop", "bakery", "bar", "pub", "wine_bar", "cocktail_bar", "meal_takeaway", "meal_delivery",
@@ -90,6 +91,12 @@ def similar_names(a, b):
     return ca[1] == cb[1] or ca[2] <= cb[2] or cb[2] <= ca[2]
 
 
+def address_state(address):
+    """'Albury NSW 2640' -> 'NSW'; '' when the address names no state."""
+    m = STATE_RE.search(address or "")
+    return m.group(1) if m else ""
+
+
 def parse_place(p):
     """Google place JSON -> store record, or None if it isn't an open Mr/Mrs business."""
     name = (p.get("displayName") or {}).get("text", "").strip()
@@ -106,7 +113,8 @@ def parse_place(p):
     if "latitude" not in loc:
         return None
     address = (p.get("formattedAddress") or "").removesuffix(", Australia")
-    if INTERSTATE.search(address):          # Victoria only (border searches catch NSW/SA towns)
+    state = address_state(address)
+    if state and state not in STATES:       # border searches catch SA / ACT / QLD towns
         return None
     return {
         "id": f"google/{p['id']}", "name": name, "kind": kind,
@@ -115,6 +123,7 @@ def parse_place(p):
         "cuisine": from_google(ptype, types, name) if google_group(ptype, types) == "food" else "",
         "lat": loc["latitude"], "lon": loc["longitude"], "address": address, "osm_url": "",
         "place_id": p["id"], "google_url": p.get("googleMapsUri", ""), "source": "google",
+        "state": state,
     }
 
 

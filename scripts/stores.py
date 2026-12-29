@@ -78,7 +78,7 @@ def _metres(a, b):
     return 6371000 * math.hypot(dlat, dlon)
 
 
-def to_records(elements):
+def to_records(elements, state=""):
     records = []
     for e in elements:
         tags = e.get("tags", {})
@@ -96,6 +96,8 @@ def to_records(elements):
             "address": _address(tags),
             "osm_url": f"https://www.openstreetmap.org/{e['type']}/{e['id']}",
         }
+        if state:
+            rec["state"] = state
         if any(r["name"].lower() == name.lower() and _metres(r, rec) < DEDUPE_METRES for r in records):
             continue
         records.append(rec)

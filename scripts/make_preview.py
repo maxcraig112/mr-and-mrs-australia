@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 SITE = Path(__file__).resolve().parent.parent / "site"
 OUT = SITE / "preview.png"
 
-SUBTITLE = "A Distribution of Melbourne's Honorific Stores"
+SUBTITLE = "A Distribution of Australia's Honorific Stores"
 
 HIDE = """
 #search, #dist, .legend, .credit,

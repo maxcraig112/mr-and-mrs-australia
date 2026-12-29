@@ -5,13 +5,13 @@ const KIND_LABEL_LONG = { mr: 'Mr / Mister', mrs: 'Mrs / Miss / Ms', both: 'Both
 const map = new maplibregl.Map({
   container: 'map',
   style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
-  center: [145.0, -37.83],
-  zoom: 9.6,
-  minZoom: 5.5,
+  bounds: [[140.96, -39.14], [153.64, -28.16]],   // Victoria + NSW
+  fitBoundsOptions: { padding: 30 },
+  minZoom: 4,
   maxZoom: 17,
   maxPitch: 0,
   dragRotate: false,
-  maxBounds: [[139.0, -40.5], [152.0, -32.8]],   // all of Victoria
+  maxBounds: [[132.0, -44.0], [162.0, -24.0]],   // Victoria + New South Wales, with room around
   attributionControl: { compact: false },
 });
 map.touchZoomRotate.disableRotation();
@@ -41,7 +41,7 @@ function restyleBasemap() {
     } else if (type === 'fill') map.setLayoutProperty(id, 'visibility', 'none');
     else if (type === 'line') {
       if (id === 'boundary_state') {
-        // Victoria's state border: a soft dashed line, brightest when zoomed out.
+        // State borders: a soft dashed line, brightest when zoomed out.
         map.setPaintProperty(id, 'line-color', ['interpolate', ['linear'], ['zoom'], 5, '#5a5f6b', 10, '#3a3e48']);
         map.setPaintProperty(id, 'line-width', ['interpolate', ['linear'], ['zoom'], 5, 1, 10, 1.4]);
         map.setPaintProperty(id, 'line-dasharray', [3, 2]);
@@ -89,6 +89,13 @@ function showCounts(stores) {
     `<span class="mr">${n.mr} Mr</span> · <span class="mrs">${n.mrs} Mrs</span> · <span class="both">${n.both} both</span>`;
 }
 
+// --- State: All, or one state (its stores only, and its outline) -----------------------------
+const STATE_NAMES = { VIC: 'Victoria', NSW: 'New South Wales' };
+let activeState = 'all';
+const inState = s => activeState === 'all' || s.state === activeState;
+function stateStores() { return allStores.filter(inState); }
+function stateLabel() { return activeState === 'all' ? '' : STATE_NAMES[activeState]; }
+
 // --- Filter: click rows in the box to show only those groups / cuisines (multi-select) -------
 let allStores = [];
 const activeFilters = new Map();   // key "group:food" / "cuisine:Café" -> { type, value }
@@ -112,7 +119,7 @@ function matchesFilter(s) {
   const { who, what } = filtersBySection();
   return matchesSection(s, who) && matchesSection(s, what);
 }
-function filteredStores() { return allStores.filter(matchesFilter); }
+function filteredStores() { return allStores.filter(s => inState(s) && matchesFilter(s)); }
 const KIND_NAME = { mr: 'Mr', mrs: 'Mrs', both: 'Both' };
 const filterName = f => (f.type === 'kind' ? KIND_NAME[f.value]
   : f.type === 'group' ? (f.value === 'food' ? 'Restaurants & cafés' : 'Stores') : f.value);
@@ -142,12 +149,13 @@ function clearFilters() {
   applyFilters();
 }
 function filterExpr() {
-  if (!activeFilters.size) return null;
   const { who, what } = filtersBySection();
   const one = f => (f.type === 'kind' ? ['==', ['get', 'kind'], f.value]
     : f.type === 'group' ? ['==', ['get', 'group'], f.value]
     : ['all', ['==', ['get', 'group'], 'food'], ['==', ['get', 'cuisine'], f.value]]);
   const parts = [who, what].filter(list => list.length).map(list => ['any', ...list.map(one)]);
+  if (activeState !== 'all') parts.unshift(['==', ['get', 'state'], activeState]);
+  if (!parts.length) return null;
   return parts.length === 1 ? parts[0] : ['all', ...parts];
 }
 
@@ -251,8 +259,9 @@ function isActive(type, value) {
   return activeFilters.has(filterKey(type, value)) ? ' active' : '';
 }
 
-function showDistribution(stores, place) {
-  lastDistribution = [stores, place];
+// place: the suburb or state the box describes (none = everything); isSuburb says which.
+function showDistribution(stores, place, isSuburb = true) {
+  lastDistribution = [stores, place, isSuburb];
   // Cross-filtering: each section counts the places that match the OTHER section's selection,
   // so picking "Mr" shows what Mr places are, and picking "Café" shows who runs the cafés.
   const { who, what } = filtersBySection();
@@ -291,7 +300,7 @@ function showDistribution(stores, place) {
       ${shop ? `<div class="seg shop" style="flex:${shop}">${pctOf(shop, whatBase.length) >= 12 ? pctOf(shop, whatBase.length) + '%' : ''}</div>` : ''}
       ${!food && !shop ? '<div class="seg empty">Nothing matches</div>' : ''}
     </div>
-    <div class="d-total">${activeFilters.size ? `${matching} of ${stores.length} places match` : `${stores.length} ${stores.length === 1 ? 'place' : 'places'} ${place ? 'in this suburb' : 'in total'}`}</div>`;
+    <div class="d-total">${activeFilters.size ? `${matching} of ${stores.length} places match` : `${stores.length} ${stores.length === 1 ? 'place' : 'places'} ${!place ? 'in total' : isSuburb ? 'in this suburb' : `in ${escapeHtml(place)}`}`}</div>`;
   el.hidden = false;
 }
 
@@ -319,6 +328,43 @@ document.addEventListener('click', e => {
   if (row) toggleFilter(row.dataset.ftype, row.dataset.fvalue);
 });
 
+// The state switch (top-left): filters every count, the glow and the dots to one state, shows only
+// that state's outline and zooms to it. "All" shows both states.
+let statesData = null;
+function stateBounds(code) {
+  const feats = statesData ? statesData.features.filter(f => code === 'all' || f.properties.code === code) : [];
+  if (!feats.length) return null;
+  const b = feats.map(f => f.properties.bbox);
+  return [[Math.min(...b.map(x => x[0])), Math.min(...b.map(x => x[1]))], [Math.max(...b.map(x => x[2])), Math.max(...b.map(x => x[3]))]];
+}
+function showStateOutline() {
+  const f = activeState === 'all' ? null : ['==', ['get', 'code'], activeState];
+  for (const id of ['state-glow', 'state-line']) if (map.getLayer(id)) map.setFilter(id, f);
+}
+function setState(code) {
+  if (code === activeState) return;
+  activeState = code;
+  document.querySelectorAll('#state-switch button').forEach(b => {
+    const on = b.dataset.state === code;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  showStateOutline();
+  const bounds = stateBounds(code);
+  if (bounds) {
+    const wide = window.innerWidth > 760;
+    map.fitBounds(bounds, { padding: { top: 80, bottom: 40, left: 40, right: wide ? 400 : 40 }, duration: 900 });
+  }
+  // The suburb search drops a suburb from another state; otherwise the box describes the state.
+  lastDistribution = [stateStores(), stateLabel(), false];
+  window.dispatchEvent(new Event('statechange'));
+  applyFilters();
+}
+document.getElementById('state-switch').addEventListener('click', e => {
+  const b = e.target.closest('button[data-state]');
+  if (b) setState(b.dataset.state);
+});
+
 const storesPromise = fetch('data/stores.json').then(r => r.json());
 
 map.on('load', async () => {
@@ -333,24 +379,27 @@ map.on('load', async () => {
     },
   }, map.getStyle().layers.find(l => l.type === 'symbol')?.id);
 
-  // Victoria's outline: the main shape on the map, drawn as a white line with a soft glow.
-  fetch('data/victoria.geojson').then(r => r.json()).then(vic => {
-    map.addSource('victoria', { type: 'geojson', data: vic });
+  // State outlines: the main shapes on the map, drawn as white lines with a soft glow
+  // (only the chosen state's when one is picked).
+  fetch('data/states.geojson').then(r => r.json()).then(states => {
+    statesData = states;
+    map.addSource('states', { type: 'geojson', data: states });
     const below = map.getLayer('store-halo') ? 'store-halo' : undefined;
-    map.addLayer({ id: 'victoria-glow', type: 'line', source: 'victoria',
+    map.addLayer({ id: 'state-glow', type: 'line', source: 'states',
       layout: { 'line-join': 'round' },
       paint: { 'line-color': '#ffffff', 'line-opacity': 0.18,
         'line-width': ['interpolate', ['linear'], ['zoom'], 5, 6, 10, 10], 'line-blur': ['interpolate', ['linear'], ['zoom'], 5, 4, 10, 8] } }, below);
-    map.addLayer({ id: 'victoria-line', type: 'line', source: 'victoria',
+    map.addLayer({ id: 'state-line', type: 'line', source: 'states',
       layout: { 'line-join': 'round' },
       paint: { 'line-color': '#ffffff', 'line-opacity': 0.85,
         'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.2, 10, 1.6, 14, 2] } }, below);
+    showStateOutline();
   }).catch(() => {});
 
   const stores = await storesPromise;
   allStores = stores;
-  showCounts(stores);
-  showDistribution(stores);
+  showCounts(filteredStores());
+  showDistribution(stateStores(), stateLabel(), false);
 
   map.addSource('stores', {
     type: 'geojson',
@@ -383,7 +432,8 @@ map.on('load', async () => {
     for (const prop of Object.keys(props)) map.setPaintProperty(id, `${prop}-transition`, { duration: 0, delay: 0 });
 
   // Glow sits beneath the water layers, so the bay and rivers mask it: land only.
-  glow = addGlowLayer(map, stores, 'waterway');
+  glow = addGlowLayer(map, filteredStores(), 'waterway');
+  finishDots(filterExpr());   // in case a state was picked while the stores loaded
 
   initSuburbSearch(map, stores);
 

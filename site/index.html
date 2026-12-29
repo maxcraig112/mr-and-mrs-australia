@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mr and Mrs Melbourne</title>
-  <meta name="description" content="A Distribution of Melbourne's Honorific Stores">
+  <title>Mr and Mrs Australia</title>
+  <meta name="description" content="A Distribution of Australia's Honorific Stores">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Mr and Mrs Melbourne">
-  <meta property="og:description" content="A Distribution of Melbourne's Honorific Stores">
-  <meta property="og:url" content="https://maxcraig.me/projects/mr-and-mrs-melbourne/">
-  <meta property="og:image" content="https://maxcraig.me/projects/mr-and-mrs-melbourne/preview.png">
+  <meta property="og:title" content="Mr and Mrs Australia">
+  <meta property="og:description" content="A Distribution of Australia's Honorific Stores">
+  <meta property="og:url" content="https://maxcraig.me/projects/mr-and-mrs-australia/">
+  <meta property="og:image" content="https://maxcraig.me/projects/mr-and-mrs-australia/preview.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Mr and Mrs Melbourne: a dark map of Melbourne glowing blue and pink">
+  <meta property="og:image:alt" content="Mr and Mrs Australia: a dark map of Australia glowing blue and pink">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://maxcraig.me/projects/mr-and-mrs-melbourne/preview.png">
+  <meta name="twitter:image" content="https://maxcraig.me/projects/mr-and-mrs-australia/preview.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2711%27 cy=%2716%27 r=%279%27 fill=%27%233fa9ff%27/%3E%3Ccircle cx=%2721%27 cy=%2716%27 r=%279%27 fill=%27%23ff4fa3%27 fill-opacity=%27.8%27/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
@@ -30,23 +30,30 @@
              aria-label="Search a suburb" aria-controls="suburb-list">
       <button id="suburb-clear" type="button" aria-label="Clear" hidden>×</button>
     </div>
-    <button id="dist-tab" type="button" aria-controls="dist" aria-expanded="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filter</span><i class="chev" aria-hidden="true"></i>
-    </button>
+    <div class="search-row">
+      <div id="state-switch" role="group" aria-label="Show a state">
+        <button type="button" data-state="all" class="active" aria-pressed="true">All</button>
+        <button type="button" data-state="VIC" aria-pressed="false">Victoria</button>
+        <button type="button" data-state="NSW" aria-pressed="false">NSW</button>
+      </div>
+      <button id="dist-tab" type="button" aria-controls="dist" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filter</span><i class="chev" aria-hidden="true"></i>
+      </button>
+    </div>
     <ul id="suburb-list" role="listbox" hidden></ul>
     <div id="suburb-card" hidden></div>
   </section>
   <a id="byline" href="https://maxcraig.me" target="_blank" rel="noopener">by Max</a>
   <aside id="dist" hidden></aside>
   <section id="panel">
-    <h1>Mr <span class="amp">and</span> Mrs<br>Melbourne</h1>
+    <h1>Mr <span class="amp">and</span> Mrs<br>Australia</h1>
     <p id="counts" class="counts">Loading stores…</p>
     <ul class="legend">
       <li><i class="dot mr"></i>Mr / Mister</li>
       <li><i class="dot mrs"></i>Mrs / Miss / Ms</li>
       <li><i class="dot both"></i>Both</li>
     </ul>
-    <p class="credit">Data: Google Places · © OpenStreetMap contributors (ODbL) · Suburbs: Vicmap/PSMA localities · Basemap © CARTO</p>
+    <p class="credit">Data: Google Places · © OpenStreetMap contributors (ODbL) · Suburbs: PSMA localities (Vicmap, NSW) · Basemap © CARTO</p>
   </section>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="glow.js"></script>

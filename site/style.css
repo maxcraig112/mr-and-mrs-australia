@@ -83,6 +83,19 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   font-size: 14px; font-weight: 500; color: #d6d8de; }
 #suburb-list li.active, #suburb-list li:hover { background: #22252e; color: #fff; }
 #suburb-list li .n { color: #6b6f7a; font-variant-numeric: tabular-nums; }
+#suburb-list li .st { color: #6b6f7a; font-size: 11px; font-weight: 700; letter-spacing: .04em; margin-left: 4px; }
+
+/* State switch (under the search box): All / Victoria / NSW */
+.search-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+#state-switch { display: inline-flex; padding: 3px; gap: 2px; background: rgba(20,22,28,.92); border: 1px solid #262932;
+  border-radius: 10px; backdrop-filter: blur(6px); }
+#state-switch button { background: none; border: 0; border-radius: 7px; padding: 6px 12px; cursor: pointer;
+  color: #8a8e99; font: 700 13px Inter, system-ui, sans-serif; transition: background .12s, color .12s;
+  -webkit-tap-highlight-color: transparent; }
+#state-switch button:hover { color: #d6d8de; background: #1c1f26; }
+#state-switch button.active { color: #0a0b0f; background: #f2f2f4; }
+#state-switch button:focus-visible { outline: 2px solid #4a4e5a; outline-offset: 1px; }
+.sc-state { font-size: 13px; font-weight: 600; color: #6b6f7a; letter-spacing: 0; }
 #suburb-card { margin-top: 8px; background: rgba(20,22,28,.92); border: 1px solid #262932; border-radius: 10px;
   padding: 14px 16px; backdrop-filter: blur(6px); }
 .sc-name { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; }
@@ -153,7 +166,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #dist-tab { display: none; }
 @media (max-width: 560px) {
   #search { width: auto; left: 12px; right: 12px; top: 12px; }
-  #dist-tab { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 12px;
+  #dist-tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px;
     background: rgba(20,22,28,.94); border: 1px solid #262932; border-radius: 10px; color: #d6d8de;
     font: 700 13px Inter, system-ui, sans-serif; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   #dist-tab svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
