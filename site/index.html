@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-  <link href="style.css" rel="stylesheet">
+  <link href="style.css?v=20261229" rel="stylesheet">
 </head>
 <body>
   <div id="map"></div>
@@ -73,8 +73,10 @@
     <p class="credit">Data: Google Places · © OpenStreetMap contributors (ODbL) · Suburbs: PSMA localities · Basemap © CARTO</p>
   </section>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="glow.js"></script>
-  <script src="search.js"></script>
-  <script src="app.js"></script>
+  <!-- Bump V (and the ?v= on these files) on every deploy so browsers drop their cached copies. -->
+  <script>window.V = '20261229';</script>
+  <script src="glow.js?v=20261229"></script>
+  <script src="search.js?v=20261229"></script>
+  <script src="app.js?v=20261229"></script>
 </body>
 </html>

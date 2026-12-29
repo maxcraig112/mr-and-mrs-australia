@@ -74,3 +74,5 @@ before `fetch_stores.py` if you refresh both (the stores are tagged from the sub
 `borderSoftness` (crisp vs blended borders), `roadBoost` (how much roads pick up colour).
 
 Data: © OpenStreetMap contributors (ODbL). Basemap © CARTO.
+
+**Deploying:** bump the version date in `site/index.html` (`window.V` and the `?v=` on the CSS/JS links) so visitors' browsers load the new files instead of cached ones.

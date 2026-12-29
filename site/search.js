@@ -24,9 +24,9 @@ function initSuburbSearch(map, stores) {
   // Search runs on a small index ([name, state, bbox] per suburb); a state's outlines
   // (suburbs-vic.geojson ...) are fetched the first time one of its suburbs is opened.
   const outlines = {};
-  const outlinesFor = state => (outlines[state] ||= fetch(`data/suburbs-${state.toLowerCase()}.geojson`)
+  const outlinesFor = state => (outlines[state] ||= fetch(`data/suburbs-${state.toLowerCase()}.geojson?v=${V}`)
     .then(r => r.ok ? r.json() : Promise.reject(r.status)));
-  fetch('data/suburbs-index.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(index => {
+  fetch(`data/suburbs-index.json?v=${V}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(index => {
     suburbs = index.map(([name, state, bbox]) => ({ properties: { name, state, bbox } }));
     map.addSource('suburb', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({ id: 'suburb-glow', type: 'line', source: 'suburb',

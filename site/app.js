@@ -392,7 +392,7 @@ document.getElementById('state-switch').addEventListener('click', e => {
 // Phones get a dropdown instead (nine buttons don't fit).
 document.getElementById('state-select').addEventListener('change', e => setState(e.target.value));
 
-const storesPromise = fetch('data/stores.json').then(r => r.json());
+const storesPromise = fetch(`data/stores.json?v=${V}`).then(r => r.json());
 
 map.on('load', async () => {
   restyleBasemap();
@@ -408,7 +408,7 @@ map.on('load', async () => {
 
   // State outlines: the main shapes on the map, drawn as white lines with a soft glow
   // (only the chosen state's when one is picked).
-  fetch('data/states.geojson').then(r => r.json()).then(states => {
+  fetch(`data/states.geojson?v=${V}`).then(r => r.json()).then(states => {
     statesData = states;
     map.addSource('states', { type: 'geojson', data: states });
     const below = map.getLayer('store-halo') ? 'store-halo' : undefined;
