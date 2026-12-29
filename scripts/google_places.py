@@ -15,7 +15,7 @@ FUZZY_METRES = 75           # similar name (e.g. "Mr Squeeze" vs "Mr Squeeze Sou
 _TITLE_RE = re.compile(r"(?<![a-z])(mister|missus|mrs|miss|mr|ms)(?![a-z])\.?")
 _TITLE_WORDS = {"mr", "mrs", "ms", "miss", "mister", "missus"}
 STATE_RE = re.compile(r"\b(VIC|NSW|ACT|SA|TAS|QLD|NT|WA)\s+\d{4}\b")
-STATES = ("VIC", "NSW")          # states the map covers
+STATES = ("VIC", "NSW", "SA", "TAS", "ACT", "NT", "QLD", "WA")   # every state and territory
 
 FOOD_TYPES = {
     "cafe", "coffee_shop", "bakery", "bar", "pub", "wine_bar", "cocktail_bar", "meal_takeaway", "meal_delivery",
@@ -114,7 +114,7 @@ def parse_place(p):
         return None
     address = (p.get("formattedAddress") or "").removesuffix(", Australia")
     state = address_state(address)
-    if state and state not in STATES:       # border searches catch SA / ACT / QLD towns
+    if state and state not in STATES:
         return None
     return {
         "id": f"google/{p['id']}", "name": name, "kind": kind,

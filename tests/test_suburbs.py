@@ -101,3 +101,12 @@ def test_assign_suburbs_falls_back_to_a_suburb_just_outside():
     stores = [{"lon": 1.003, "lat": 0.5}, {"lon": 1.2, "lat": 0.5}]
     assign_suburbs(stores, feats)
     assert [s["suburb"] for s in stores] == ["Port Melbourne", ""]
+
+
+def test_assign_suburbs_prefers_the_smallest_of_overlapping_suburbs():
+    sea = [(0, 0), (10, 0), (10, 10), (0, 10), (0, 0)]
+    town = [(1, 1), (2, 1), (2, 2), (1, 2), (1, 1)]
+    feats = from_geojson([gj("CORAL SEA", sea), gj("TOWNSVILLE CITY", town)])
+    stores = [{"lon": 1.5, "lat": 1.5}, {"lon": 5, "lat": 5}]
+    assign_suburbs(stores, feats)
+    assert [s["suburb"] for s in stores] == ["Townsville City", "Coral Sea"]

@@ -5,13 +5,14 @@ const KIND_LABEL_LONG = { mr: 'Mr / Mister', mrs: 'Mrs / Miss / Ms', both: 'Both
 const map = new maplibregl.Map({
   container: 'map',
   style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
-  bounds: [[140.96, -39.14], [153.64, -28.16]],   // Victoria + NSW
+  bounds: [[112.9, -43.7], [153.7, -10.6]],   // all of Australia
   fitBoundsOptions: { padding: 30 },
-  minZoom: 4,
+  minZoom: 3,
   maxZoom: 17,
   maxPitch: 0,
   dragRotate: false,
-  maxBounds: [[132.0, -44.0], [162.0, -24.0]],   // Victoria + New South Wales, with room around
+  // Wide enough that a wide, short window can still fit every state (MapLibre zooms in to stay inside).
+  maxBounds: [[40.0, -65.0], [180.0, 15.0]],
   attributionControl: { compact: false },
 });
 map.touchZoomRotate.disableRotation();
@@ -82,6 +83,11 @@ function popupHtml(p) {
     </div>`;
 }
 
+const storePopup = new maplibregl.Popup({ offset: 10, maxWidth: '280px' });
+function showStorePopup(s) {   // used by the place search
+  storePopup.setLngLat([s.lon, s.lat]).setHTML(popupHtml(s)).addTo(map);
+}
+
 function showCounts(stores) {
   const n = { mr: 0, mrs: 0, both: 0 };
   stores.forEach(s => n[s.kind]++);
@@ -90,7 +96,9 @@ function showCounts(stores) {
 }
 
 // --- State: All, or one state (its stores only, and its outline) -----------------------------
-const STATE_NAMES = { VIC: 'Victoria', NSW: 'New South Wales' };
+const STATE_NAMES = { VIC: 'Victoria', NSW: 'New South Wales', SA: 'South Australia', TAS: 'Tasmania', ACT: 'Australian Capital Territory', NT: 'Northern Territory', QLD: 'Queensland', WA: 'Western Australia' };
+// States whose search isn't finished yet (see docs/next-states-qld-wa.md): only their cities so far.
+const PARTIAL_STATES = { QLD: 'Brisbane, Gold Coast, Sunshine Coast, Townsville and Cairns', WA: 'Perth' };
 let activeState = 'all';
 const inState = s => activeState === 'all' || s.state === activeState;
 function stateStores() { return allStores.filter(inState); }
@@ -207,7 +215,7 @@ function applyFilters() {
   const expr = filterExpr();
   const visible = filteredStores();
   // Dots wait for the new glow, then both fade together.
-  if (glow) glow.setStores(visible, () => fadeDotsTo(expr));
+  if (glow) glow.setStores(visible, () => fadeDotsTo(expr), glowExtent());
   else fadeDotsTo(expr);
   showCounts(visible);
   if (lastDistribution) showDistribution(...lastDistribution);
@@ -300,8 +308,19 @@ function showDistribution(stores, place, isSuburb = true) {
       ${shop ? `<div class="seg shop" style="flex:${shop}">${pctOf(shop, whatBase.length) >= 12 ? pctOf(shop, whatBase.length) + '%' : ''}</div>` : ''}
       ${!food && !shop ? '<div class="seg empty">Nothing matches</div>' : ''}
     </div>
-    <div class="d-total">${activeFilters.size ? `${matching} of ${stores.length} places match` : `${stores.length} ${stores.length === 1 ? 'place' : 'places'} ${!place ? 'in total' : isSuburb ? 'in this suburb' : `in ${escapeHtml(place)}`}`}</div>`;
+    <div class="d-total">${activeFilters.size ? `${matching} of ${stores.length} places match` : `${stores.length} ${stores.length === 1 ? 'place' : 'places'} ${!place ? 'in total' : isSuburb ? 'in this suburb' : `in ${escapeHtml(place)}`}`}</div>
+    ${partialNote(place, isSuburb)}`;
   el.hidden = false;
+}
+
+// QLD and WA are only partly searched so far: say so, so their empty outback reads as "not yet".
+function partialNote(place, isSuburb) {
+  const codes = activeState === 'all' ? Object.keys(PARTIAL_STATES) : PARTIAL_STATES[activeState] ? [activeState] : [];
+  if (!codes.length || (place && isSuburb)) return '';
+  const text = activeState === 'all'
+    ? 'Queensland and Western Australia: cities only so far, the rest is coming.'
+    : `${STATE_NAMES[activeState]}: only ${PARTIAL_STATES[activeState]} so far, the rest is coming.`;
+  return `<div class="d-partial">${escapeHtml(text)}</div>`;
 }
 
 // Phone drawer: the tab on the left edge of the filter box opens and closes it.
@@ -329,13 +348,18 @@ document.addEventListener('click', e => {
 });
 
 // The state switch (top-left): filters every count, the glow and the dots to one state, shows only
-// that state's outline and zooms to it. "All" shows both states.
+// that state's outline and zooms to it. "All" shows every state.
 let statesData = null;
 function stateBounds(code) {
   const feats = statesData ? statesData.features.filter(f => code === 'all' || f.properties.code === code) : [];
   if (!feats.length) return null;
   const b = feats.map(f => f.properties.bbox);
   return [[Math.min(...b.map(x => x[0])), Math.min(...b.map(x => x[1]))], [Math.max(...b.map(x => x[2])), Math.max(...b.map(x => x[3]))]];
+}
+// The glow is baked over the picked state only (sharper), or over every state for All.
+function glowExtent() {
+  const b = activeState === 'all' ? null : stateBounds(activeState);
+  return b ? { W: b[0][0] - 1, S: b[0][1] - 1, E: b[1][0] + 1, N: b[1][1] + 1 } : undefined;
 }
 function showStateOutline() {
   const f = activeState === 'all' ? null : ['==', ['get', 'code'], activeState];
@@ -349,6 +373,7 @@ function setState(code) {
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', String(on));
   });
+  document.getElementById('state-select').value = code;
   showStateOutline();
   const bounds = stateBounds(code);
   if (bounds) {
@@ -364,6 +389,8 @@ document.getElementById('state-switch').addEventListener('click', e => {
   const b = e.target.closest('button[data-state]');
   if (b) setState(b.dataset.state);
 });
+// Phones get a dropdown instead (nine buttons don't fit).
+document.getElementById('state-select').addEventListener('change', e => setState(e.target.value));
 
 const storesPromise = fetch('data/stores.json').then(r => r.json());
 
@@ -437,11 +464,11 @@ map.on('load', async () => {
 
   initSuburbSearch(map, stores);
 
-  const popup = new maplibregl.Popup({ offset: 10, maxWidth: '280px' });
+
   map.on('click', () => setDrawer(false));   // tapping the map closes the phone filter drop-down
   map.on('click', ['stores', 'store-halo'], e => {
     const p = e.features[0].properties;
-    popup.setLngLat(e.features[0].geometry.coordinates).setHTML(popupHtml(p)).addTo(map);
+    storePopup.setLngLat(e.features[0].geometry.coordinates).setHTML(popupHtml(p)).addTo(map);
   });
   map.on('mouseenter', ['stores', 'store-halo'], () => { map.getCanvas().style.cursor = 'pointer'; });
   map.on('mouseleave', ['stores', 'store-halo'], () => { map.getCanvas().style.cursor = ''; });

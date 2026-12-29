@@ -17,13 +17,14 @@ const GLOW = {
   fill: 0.36,                  // additive pass: overall brightness of the flood fill
   roadBoost: 4.0,              // multiply pass: deepens the land's own tint
   maxPerSide: 4096,
-  bakeSize: 4096,              // field texture resolution (~350 m per texel over VIC + NSW)
+  bakeSize: 4096,              // field texture resolution (~1 km per texel over Australia, ~250-500 m over one state)
   bakeRowsPerFrame: 128,       // rows baked per frame while loading
   fadeMs: 350,                 // cross-fade between old and new field after a filter change
 };
 
 // Area covered by the glow (well beyond the stores so it never shows a hard edge).
-const GLOW_EXTENT = { W: 140.0, E: 154.6, N: -27.4, S: -39.9 };   // Victoria + NSW mainland + margin
+// Each bake covers one area (see setStores): all the states by default, or just the one picked.
+const GLOW_EXTENT = { W: 112.0, E: 154.6, N: -9.5, S: -44.2 };   // all of Australia + margin
 const EARTH_CIRCUMFERENCE = 40075016.686;
 
 function mercX(lon) { return (lon + 180) / 360; }
@@ -93,26 +94,33 @@ void main() {
 }`;
 
 // --- Draw pass: samples the baked texture on the map (runs every frame) -------------------
+// The quad covers both textures' areas; each texture is looked up by its own area (mercator).
 const DRAW_VERT = `#version 300 es
 uniform mat4 u_matrix;
 in vec2 a_merc;
-in vec2 a_uv;
-out vec2 v_uv;
+out vec2 v_merc;
 void main() {
-  v_uv = a_uv;
+  v_merc = a_merc;
   gl_Position = u_matrix * vec4(a_merc, 0.0, 1.0);
 }`;
 
 const DRAW_FRAG = `#version 300 es
-precision mediump float;
+precision highp float;   // highp: texture lookups are computed from mercator positions
 uniform sampler2D u_field;
 uniform sampler2D u_prev;
 uniform float u_t;
 uniform float u_strength;
-in vec2 v_uv;
+uniform vec4 u_fieldArea;   // mercator x, y of the south-west corner, then of the north-east corner
+uniform vec4 u_prevArea;
+in vec2 v_merc;
 out vec4 fragColor;
+vec3 sampleIn(sampler2D tex, vec4 area) {
+  vec2 uv = (v_merc - area.xy) / (area.zw - area.xy);
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec3(0.0);
+  return texture(tex, uv).rgb;
+}
 void main() {
-  vec3 c = mix(texture(u_prev, v_uv).rgb, texture(u_field, v_uv).rgb, u_t);
+  vec3 c = mix(sampleIn(u_prev, u_prevArea), sampleIn(u_field, u_fieldArea), u_t);
   if (c.r + c.g + c.b < 0.004) discard;
   fragColor = vec4(c * u_strength, 0.0);
 }`;
@@ -130,10 +138,8 @@ function addGlowLayer(map, stores, beforeId) {
   }
   split(stores);
 
-  const { W, E, N, S } = GLOW_EXTENT;
   // Texture row 0 = south edge, last row = north edge; columns run west -> east.
-  const localMin = toLocal(W, S);
-  const localMax = toLocal(E, N);
+  const mercArea = ({ W, E, N, S }) => [mercX(W), mercY(S), mercX(E), mercY(N)];
 
   const layer = {
     id: 'glow',
@@ -154,23 +160,19 @@ function addGlowLayer(map, stores, beforeId) {
       this.drawProg = link(gl, DRAW_VERT, DRAW_FRAG);
       const loc = (prog, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(prog, n)]));
       this.bakeU = loc(this.bakeProg, ['u_pts', 'u_nMr', 'u_nMrs', 'u_radii', 'u_soft', 'u_blue', 'u_pink', 'u_min', 'u_max', 'u_size']);
-      this.drawU = loc(this.drawProg, ['u_matrix', 'u_field', 'u_prev', 'u_t', 'u_strength']);
+      this.drawU = loc(this.drawProg, ['u_matrix', 'u_field', 'u_prev', 'u_t', 'u_strength', 'u_fieldArea', 'u_prevArea']);
       this.aClip = gl.getAttribLocation(this.bakeProg, 'a_clip');
       this.aMerc = gl.getAttribLocation(this.drawProg, 'a_merc');
-      this.aUv = gl.getAttribLocation(this.drawProg, 'a_uv');
+      this.ext = [GLOW_EXTENT, GLOW_EXTENT];   // area of each field texture
+      this.nextExtent = GLOW_EXTENT;
 
       // Full-screen quad for baking.
       this.clipBuf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, this.clipBuf);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-      // Map quad: mercator position + texture coordinate.
-      const corner = (lon, lat, u, v) => [mercX(lon), mercY(lat), u, v];
+      // Map quad (mercator), refilled each frame to cover both textures' areas.
       this.mapBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.mapBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-        ...corner(W, N, 0, 1), ...corner(E, N, 1, 1), ...corner(W, S, 0, 0), ...corner(E, S, 1, 0),
-      ]), gl.STATIC_DRAW);
 
       this.ptsTex = gl.createTexture();
       this.uploadPoints(gl);
@@ -218,6 +220,7 @@ function addGlowLayer(map, stores, beforeId) {
     prerender(gl) {
       if (this.disabled || this.bakedRows >= this.size) return;
       if (this.pendingUpload) { this.uploadPoints(gl); this.pendingUpload = false; }
+      if (this.bakedRows === 0) this.ext[this.back] = this.nextExtent;
       const prevFbo = gl.getParameter(gl.FRAMEBUFFER_BINDING);
       const prevViewport = gl.getParameter(gl.VIEWPORT);
 
@@ -246,8 +249,9 @@ function addGlowLayer(map, stores, beforeId) {
       gl.uniform1f(u.u_soft, GLOW.borderSoftness);
       gl.uniform3fv(u.u_blue, GLOW.blue);
       gl.uniform3fv(u.u_pink, GLOW.pink);
-      gl.uniform2fv(u.u_min, localMin);
-      gl.uniform2fv(u.u_max, localMax);
+      const { W, E, N, S } = this.ext[this.back];
+      gl.uniform2fv(u.u_min, toLocal(W, S));
+      gl.uniform2fv(u.u_max, toLocal(E, N));
       gl.uniform1f(u.u_size, this.size);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.clipBuf);
       gl.enableVertexAttribArray(this.aClip);
@@ -285,14 +289,19 @@ function addGlowLayer(map, stores, beforeId) {
       gl.bindTexture(gl.TEXTURE_2D, this.fieldTex[this.back]);
       gl.uniform1i(this.drawU.u_prev, 1);
       gl.uniform1f(this.drawU.u_t, t);
+      const fieldArea = mercArea(this.ext[this.front]), prevArea = mercArea(this.ext[this.back]);
+      gl.uniform4fv(this.drawU.u_fieldArea, fieldArea);
+      gl.uniform4fv(this.drawU.u_prevArea, prevArea);
       gl.activeTexture(gl.TEXTURE0);
       if (t < 1) this.map.triggerRepaint();
 
+      // mercator y grows southward: [1] is the south edge, [3] the north edge.
+      const x0 = Math.min(fieldArea[0], prevArea[0]), x1 = Math.max(fieldArea[2], prevArea[2]);
+      const yS = Math.max(fieldArea[1], prevArea[1]), yN = Math.min(fieldArea[3], prevArea[3]);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.mapBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([x0, yN, x1, yN, x0, yS, x1, yS]), gl.DYNAMIC_DRAW);
       gl.enableVertexAttribArray(this.aMerc);
-      gl.vertexAttribPointer(this.aMerc, 2, gl.FLOAT, false, 16, 0);
-      gl.enableVertexAttribArray(this.aUv);
-      gl.vertexAttribPointer(this.aUv, 2, gl.FLOAT, false, 16, 8);
+      gl.vertexAttribPointer(this.aMerc, 2, gl.FLOAT, false, 0, 0);
 
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.STENCIL_TEST);
@@ -307,16 +316,17 @@ function addGlowLayer(map, stores, beforeId) {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       gl.disableVertexAttribArray(this.aMerc);
-      gl.disableVertexAttribArray(this.aUv);
     },
   };
   map.addLayer(layer, beforeId);
 
   return {
-    // Re-bake the glow for a different set of stores (e.g. only cafés).
-    // onSwap runs when the new glow starts fading in (immediately if there is no glow).
-    setStores(list, onSwap) {
+    // Re-bake the glow for a different set of stores (e.g. only cafés), over `extent`
+    // ({ W, E, N, S }; default: every state). onSwap runs when the new glow starts fading in
+    // (immediately if there is no glow).
+    setStores(list, onSwap, extent) {
       split(list);
+      layer.nextExtent = extent || GLOW_EXTENT;
       if (layer.disabled || !layer.size) { if (onSwap) onSwap(); return; }
       layer.onSwap = onSwap || null;
       layer.pendingUpload = true;

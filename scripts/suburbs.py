@@ -112,10 +112,11 @@ def nice_name(upper):
 
 
 def locality_key(features):
-    """The PSMA locality-name property and its state: 'vic_loca_2' -> ('vic_loca_2', 'VIC')."""
+    """The PSMA locality-name property and its state: 'vic_loca_2' -> ('vic_loca_2', 'VIC'),
+    'sa_local_2' -> ('sa_local_2', 'SA')."""
     for f in features:
         for k in (f.get("properties") or {}):
-            if k.endswith("_loca_2"):
+            if k.endswith(("_loca_2", "_local_2")):   # SA's field names are cut short: sa_local_2
                 return k, k.split("_")[0].upper()
     return None, ""
 
@@ -174,15 +175,21 @@ def assign_suburbs(stores, feats):
     for s in stores:
         s["suburb"] = ""
         s.setdefault("state", "")
+        best, best_area = None, None
         for f in feats:
             x0, y0, x1, y1 = f["properties"]["bbox"]
             if not (x0 <= s["lon"] <= x1 and y0 <= s["lat"] <= y1):
                 continue
+            # Overlapping localities (QLD's offshore "Coral Sea" reaches the coast): the smallest wins.
+            area = (x1 - x0) * (y1 - y0)
+            if best is not None and area >= best_area:
+                continue
             polys = [[[tuple(pt) for pt in r] for r in p] for p in f["geometry"]["coordinates"]]
             if any(point_in_polygon(s["lon"], s["lat"], p) for p in polys):
-                s["suburb"] = f["properties"]["name"]
-                s["state"] = f["properties"].get("state") or s["state"]
-                break
+                best, best_area = f, area
+        if best:
+            s["suburb"] = best["properties"]["name"]
+            s["state"] = best["properties"].get("state") or s["state"]
         if not s["suburb"]:   # just outside a simplified outline (a pier, the shoreline): nearest suburb
             near = _nearest(s, feats)
             if near:

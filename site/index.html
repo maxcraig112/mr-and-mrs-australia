@@ -27,15 +27,32 @@
     <div class="search-box">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <input id="suburb-input" type="search" placeholder="Loading suburbs…" autocomplete="off" spellcheck="false" disabled
-             aria-label="Search a suburb" aria-controls="suburb-list">
+             aria-label="Search a suburb or place" aria-controls="suburb-list">
       <button id="suburb-clear" type="button" aria-label="Clear" hidden>×</button>
     </div>
     <div class="search-row">
       <div id="state-switch" role="group" aria-label="Show a state">
         <button type="button" data-state="all" class="active" aria-pressed="true">All</button>
-        <button type="button" data-state="VIC" aria-pressed="false">Victoria</button>
-        <button type="button" data-state="NSW" aria-pressed="false">NSW</button>
+        <button type="button" data-state="VIC" aria-pressed="false" title="Victoria">VIC</button>
+        <button type="button" data-state="NSW" aria-pressed="false" title="New South Wales">NSW</button>
+        <button type="button" data-state="SA" aria-pressed="false" title="South Australia">SA</button>
+        <button type="button" data-state="TAS" aria-pressed="false" title="Tasmania">TAS</button>
+        <button type="button" data-state="ACT" aria-pressed="false" title="Australian Capital Territory">ACT</button>
+        <button type="button" data-state="NT" aria-pressed="false" title="Northern Territory">NT</button>
+        <button type="button" data-state="QLD" aria-pressed="false" title="Queensland">QLD</button>
+        <button type="button" data-state="WA" aria-pressed="false" title="Western Australia">WA</button>
       </div>
+      <select id="state-select" aria-label="Show a state">
+        <option value="all">All states</option>
+        <option value="VIC">Victoria</option>
+        <option value="NSW">New South Wales</option>
+        <option value="SA">South Australia</option>
+        <option value="TAS">Tasmania</option>
+        <option value="ACT">ACT</option>
+        <option value="NT">Northern Territory</option>
+        <option value="QLD">Queensland</option>
+        <option value="WA">Western Australia</option>
+      </select>
       <button id="dist-tab" type="button" aria-controls="dist" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filter</span><i class="chev" aria-hidden="true"></i>
       </button>
@@ -53,7 +70,7 @@
       <li><i class="dot mrs"></i>Mrs / Miss / Ms</li>
       <li><i class="dot both"></i>Both</li>
     </ul>
-    <p class="credit">Data: Google Places · © OpenStreetMap contributors (ODbL) · Suburbs: PSMA localities (Vicmap, NSW) · Basemap © CARTO</p>
+    <p class="credit">Data: Google Places · © OpenStreetMap contributors (ODbL) · Suburbs: PSMA localities · Basemap © CARTO</p>
   </section>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="glow.js"></script>

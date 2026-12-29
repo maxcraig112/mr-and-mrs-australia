@@ -84,12 +84,23 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #suburb-list li.active, #suburb-list li:hover { background: #22252e; color: #fff; }
 #suburb-list li .n { color: #6b6f7a; font-variant-numeric: tabular-nums; }
 #suburb-list li .st { color: #6b6f7a; font-size: 11px; font-weight: 700; letter-spacing: .04em; margin-left: 4px; }
+#suburb-list { max-height: min(420px, 60vh); }
+#suburb-list li.hdr, #suburb-list li.more { cursor: default; background: none; padding: 8px 10px 4px; font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .08em; color: #555a66; }
+#suburb-list li.more { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; padding-bottom: 8px; }
+#suburb-list li.hdr .n { margin-left: 6px; }
+#suburb-list li.place { justify-content: flex-start; align-items: center; gap: 8px; }
+#suburb-list li.place .dot { flex: none; width: 8px; height: 8px; }
+#suburb-list li.place .p-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#suburb-list li.place .p-where { flex: none; max-width: 45%; color: #6b6f7a; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#state-select { display: none; }
+.d-partial { margin-top: 8px; padding: 7px 9px; border-radius: 6px; background: #1c1f26; color: #a3a7b1; font-size: 11px; line-height: 1.4; }
 
-/* State switch (under the search box): All / Victoria / NSW */
+/* State switch (under the search box): All / VIC / NSW / SA / TAS / ACT */
 .search-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 #state-switch { display: inline-flex; padding: 3px; gap: 2px; background: rgba(20,22,28,.92); border: 1px solid #262932;
   border-radius: 10px; backdrop-filter: blur(6px); }
-#state-switch button { background: none; border: 0; border-radius: 7px; padding: 6px 12px; cursor: pointer;
+#state-switch button { background: none; border: 0; border-radius: 7px; padding: 6px 10px; cursor: pointer;
   color: #8a8e99; font: 700 13px Inter, system-ui, sans-serif; transition: background .12s, color .12s;
   -webkit-tap-highlight-color: transparent; }
 #state-switch button:hover { color: #d6d8de; background: #1c1f26; }
@@ -182,6 +193,11 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     box-shadow: 0 12px 30px rgba(0,0,0,.55); }
   #panel h1 { font-size: 36px; }
   #panel { bottom: 34px; left: 14px; }   /* leave room for the bottom line */
+  #state-switch { display: none; }
+  #state-select { display: inline-block; appearance: none; -webkit-appearance: none; background: rgba(20,22,28,.94)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23d6d8de' stroke-width='1.8'/%3E%3C/svg%3E") no-repeat right 12px center;
+    border: 1px solid #262932; border-radius: 10px; color: #d6d8de; font: 700 13px Inter, system-ui, sans-serif;
+    padding: 8px 32px 8px 12px; cursor: pointer; }
   #byline { left: 14px; }
   .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; }   /* no zoom buttons: pinch to zoom */
 }

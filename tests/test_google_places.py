@@ -111,10 +111,16 @@ def test_parse_place_keeps_vic_and_nsw_and_tags_the_state():
     assert parse_place(place(formattedAddress="Shop 2, Mildura"))["state"] == ""   # no state given: keep
 
 
-def test_parse_place_rejects_other_states():
-    assert parse_place(place(formattedAddress="3 Main St, Mount Gambier SA 5290, Australia")) is None
-    assert parse_place(place(formattedAddress="9 Bunda St, Canberra ACT 2601, Australia")) is None
-    assert parse_place(place(formattedAddress="2 Griffith St, Coolangatta QLD 4225, Australia")) is None
+def test_parse_place_keeps_qld_and_wa():
+    assert parse_place(place(formattedAddress="2 Griffith St, Coolangatta QLD 4225, Australia"))["state"] == "QLD"
+    assert parse_place(place(formattedAddress="4 Hay St, Perth WA 6000, Australia"))["state"] == "WA"
+
+
+def test_parse_place_keeps_sa_tas_act():
+    assert parse_place(place(formattedAddress="3 Main St, Mount Gambier SA 5290, Australia"))["state"] == "SA"
+    assert parse_place(place(formattedAddress="9 Bunda St, Canberra ACT 2601, Australia"))["state"] == "ACT"
+    assert parse_place(place(formattedAddress="1 Elizabeth St, Hobart TAS 7000, Australia"))["state"] == "TAS"
+    assert parse_place(place(formattedAddress="1 Smith St, Darwin NT 0800, Australia"))["state"] == "NT"
 
 
 def _osm(name, lat=-37.8601, lon=144.9801, id="node/1"):

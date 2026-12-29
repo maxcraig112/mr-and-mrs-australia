@@ -1,11 +1,11 @@
-"""Fetch Mr/Mrs-named businesses in Greater Melbourne and New South Wales from OpenStreetMap, merge in
+"""Fetch Mr/Mrs-named businesses in Greater Melbourne, NSW, SA, TAS, the ACT and the NT from OpenStreetMap, merge in
 the Google Places stores, and write site/data/stores.json.
 
 Usage:
     python scripts/fetch_stores.py               # query Overpass (retries across mirrors)
     python scripts/fetch_stores.py --input raw.json   # reuse a saved Melbourne Overpass response
-Each Overpass response is saved under data/raw/; the NSW one is reused if it is already there
-(pass --refresh-nsw to query it again).
+Each Overpass response is saved under data/raw/; the per-state ones (overpass_nsw.json ...) are reused
+if they are already there (pass --refresh-states to query them again).
 """
 import argparse
 import json
@@ -20,13 +20,13 @@ from collections import Counter
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from stores import to_records  # noqa: E402
 from suburbs import assign_suburbs  # noqa: E402
-from google_places import STATES, merge_stores  # noqa: E402
+from google_places import merge_stores  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "site" / "data" / "stores.json"
 SUBURBS = ROOT / "site" / "data" / "suburbs-{state}.geojson"   # one file per state, e.g. suburbs-vic.geojson
 RAW = ROOT / "data" / "raw" / "overpass.json"
-RAW_NSW = ROOT / "data" / "raw" / "overpass_nsw.json"
+RAW_STATE = ROOT / "data" / "raw" / "overpass_{state}.json"   # one saved response per state below
 GOOGLE = ROOT / "data" / "google_stores.json"   # written by fetch_google.py
 BBOX = (-38.50, 144.40, -37.40, 145.65)  # south, west, north, east
 QUERY = (
@@ -36,12 +36,17 @@ QUERY = (
     "out center tags;"
 )
 NAME_FILTER = '["name"~"(^|[^a-z])(mr|mister|mrs|ms|miss|missus)([^a-z]|$)",i]'
-QUERY_NSW = (
-    "[out:json][timeout:600];"
-    'area["ISO3166-2"="AU-NSW"]->.nsw;'
-    f"nwr{NAME_FILTER}(area.nsw);"
-    "out center tags;"
-)
+AREA_STATES = ["NSW", "SA", "TAS", "ACT", "NT", "QLD", "WA"]
+# States shown on the site. QLD and WA have only their cities from Google so far (the rest comes in
+# Jan 2027: see docs/next-states-qld-wa.md); the site says so (PARTIAL_STATES in site/app.js).
+SITE_STATES = ("VIC", "NSW", "SA", "TAS", "ACT", "NT", "QLD", "WA")   # whole states from OSM (Victoria: Greater Melbourne only)
+
+
+def state_query(code):
+    return ("[out:json][timeout:600];"
+            f'area["ISO3166-2"="AU-{code}"]->.st;'
+            f"nwr{NAME_FILTER}(area.st);"
+            "out center tags;")
 MIRRORS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
@@ -87,7 +92,7 @@ def load_suburbs():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", type=pathlib.Path)
-    ap.add_argument("--refresh-nsw", action="store_true", help="query Overpass for NSW even if saved")
+    ap.add_argument("--refresh-states", action="store_true", help="query Overpass for each state even if saved")
     args = ap.parse_args()
     if args.input:
         data = json.loads(args.input.read_text(encoding="utf-8"))
@@ -95,13 +100,16 @@ def main():
         data = fetch()
         RAW.parent.mkdir(parents=True, exist_ok=True)
         RAW.write_text(json.dumps(data), encoding="utf-8")
-    if RAW_NSW.exists() and not args.refresh_nsw:
-        nsw = json.loads(RAW_NSW.read_text(encoding="utf-8"))
-    else:
-        nsw = fetch(QUERY_NSW)
-        RAW_NSW.parent.mkdir(parents=True, exist_ok=True)
-        RAW_NSW.write_text(json.dumps(nsw), encoding="utf-8")
-    records = to_records(data["elements"], "VIC") + to_records(nsw["elements"], "NSW")
+    records = to_records(data["elements"], "VIC")
+    for code in AREA_STATES:
+        raw = pathlib.Path(str(RAW_STATE).format(state=code.lower()))
+        if raw.exists() and not args.refresh_states:
+            st = json.loads(raw.read_text(encoding="utf-8"))
+        else:
+            st = fetch(state_query(code))
+            raw.parent.mkdir(parents=True, exist_ok=True)
+            raw.write_text(json.dumps(st), encoding="utf-8")
+        records += to_records(st["elements"], code)
     if GOOGLE.exists():
         google = json.loads(GOOGLE.read_text(encoding="utf-8"))
         print(f"merging {len(google)} Google stores with {len(records)} OSM stores")
@@ -111,11 +119,18 @@ def main():
         assign_suburbs(records, suburbs)
         # Every store needs a state for the state filter: drop the few outside VIC / NSW (e.g. a
         # border search that caught an ACT shop with no state in its address).
-        outside = [r for r in records if r.get("state") not in STATES]
+        outside = [r for r in records if r.get("state") not in SITE_STATES]
         if outside:
-            print(f"dropping {len(outside)} stores outside {'/'.join(STATES)}: "
-                  + ", ".join(r["name"] for r in outside[:10]))
-        records = [r for r in records if r.get("state") in STATES]
+            print(f"leaving out {len(outside)} stores outside {'/'.join(SITE_STATES)} "
+                  f"({', '.join(sorted({r.get('state') or '?' for r in outside}))})")
+        records = [r for r in records if r.get("state") in SITE_STATES]
+        # A pin outside every suburb of the site's states is in the wrong place, or in a state not on
+        # the site yet (e.g. Google lists "MR BEN store" at North Adelaide but pins it in Perth).
+        stray = [r for r in records if not r.get("suburb")]
+        if stray:
+            print(f"leaving out {len(stray)} stores pinned outside every suburb: "
+                  + ", ".join(f"{r['name']} ({r['lat']:.3f}, {r['lon']:.3f})" for r in stray[:10]))
+        records = [r for r in records if r.get("suburb")]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(records, ensure_ascii=False, indent=1), encoding="utf-8")
     counts = Counter(r["kind"] for r in records)

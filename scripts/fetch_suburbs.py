@@ -4,9 +4,9 @@ in site/data/stores.json with its suburb and state.
 Usage:
     python scripts/fetch_suburbs.py                       # query Overpass
     python scripts/fetch_suburbs.py --input data/raw/suburbs_overpass.json
-    python scripts/fetch_suburbs.py --geojson data/raw/suburbs_vic/suburb-10-vic.geojson data/raw/suburbs_nsw/suburb-10-nsw.geojson
-        (PSMA locality polygons, e.g. github.com/anthwri/GeoJson-Data suburb-10-vic / suburb-10-nsw.geojson;
-         the state is read from the property names, vic_loca_2 / nsw_loca_2)
+    python scripts/fetch_suburbs.py --geojson data/raw/suburbs_*/suburb-10-*.geojson
+        (PSMA locality polygons, e.g. github.com/anthwri/GeoJson-Data suburb-10-<state>.geojson;
+         the state is read from the property names, vic_loca_2 / nsw_loca_2 ...)
 """
 import argparse
 import json
@@ -50,6 +50,12 @@ def main():
         part = [f for f in feats if f["properties"].get("state", "") == state]
         path.write_text(json.dumps({"type": "FeatureCollection", "features": part}, separators=(",", ":")), encoding="utf-8")
         print(f"wrote {len(part)} {state or 'untagged'} suburbs to {path.name} ({path.stat().st_size // 1024} KB)")
+    # Search index: [name, state, bbox] for every suburb, so the page can search all states without
+    # downloading their outlines (each state's file is fetched when one of its suburbs is opened).
+    index = SUBURBS.parent / "suburbs-index.json"
+    index.write_text(json.dumps([[f["properties"]["name"], f["properties"].get("state", ""), f["properties"]["bbox"]]
+                                 for f in feats], separators=(",", ":")), encoding="utf-8")
+    print(f"wrote {index.name} ({index.stat().st_size // 1024} KB)")
     stores = json.loads(STORES.read_text(encoding="utf-8"))
     assign_suburbs(stores, feats)
     STORES.write_text(json.dumps(stores, ensure_ascii=False, indent=1), encoding="utf-8")
